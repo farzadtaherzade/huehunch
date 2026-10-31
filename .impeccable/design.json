@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-31T05:00:00.000Z",
+  "title": "Design System: HueHunch",
+  "extensions": {
+    "colorMeta": {
+      "accent": { "role": "primary", "displayName": "Pawn Yellow", "canonical": "#ffd84d", "tonalRamp": ["#3a3000", "#6b5a00", "#9c8200", "#ccaa10", "#ffd84d", "#ffe27a", "#ffeba6", "#fff5d4"] },
+      "punch": { "role": "secondary", "displayName": "Punch Red", "canonical": "#e5484d", "tonalRamp": ["#4a1416", "#7a2125", "#a52e32", "#c73b40", "#e5484d", "#ec7a7d", "#f2a8aa", "#f8d6d7"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#0e0e10", "tonalRamp": ["#0e0e10", "#17171a", "#1f1f24", "#2c2c31", "#45454b", "#6f6f76", "#a3a3ad", "#f2f0ea"] },
+      "panel": { "role": "neutral", "displayName": "Panel", "canonical": "#17171a", "tonalRamp": ["#0e0e10", "#17171a", "#1f1f24", "#2c2c31", "#45454b", "#6f6f76", "#a3a3ad", "#f2f0ea"] },
+      "chalk": { "role": "neutral", "displayName": "Chalk", "canonical": "#f2f0ea", "tonalRamp": ["#26251f", "#45443c", "#6b6a60", "#96948a", "#bdbab1", "#d8d5cd", "#f2f0ea", "#faf9f6"] },
+      "mute": { "role": "neutral", "displayName": "Mute", "canonical": "#a3a3ad", "tonalRamp": ["#2c2c31", "#45454b", "#5f5f66", "#82828a", "#a3a3ad", "#c0c0c6", "#d9d9dd", "#efeff1"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Game title, section headings, room code, hint words — Archivo Black only, never body text." },
+      "body": { "displayName": "Body", "purpose": "All reading text and UI labels; 400–700." },
+      "label": { "displayName": "Label", "purpose": "Coordinate labels, captions, status tags at 11–12px." }
+    },
+    "shadows": [
+      { "name": "hero-seat", "value": "0 18px 50px -12px rgba(0,0,0,0.8)", "purpose": "The only shadow: seats the floating hero form over the vivid color wall." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "All UI entrances, hovers, and pawn drops." },
+      { "name": "ease-swing", "value": "cubic-bezier(0.77, 0, 0.175, 1)", "purpose": "On-screen morphs; reserved, rarely used." },
+      { "name": "pawn-drop", "value": "scale(0.9) + opacity 0 → 1, 200ms var(--ease-out)", "purpose": "Pawn placement feedback." },
+      { "name": "reveal-stagger", "value": "pawn-drop per pawn, 50ms delay steps", "purpose": "Round reveal choreography." },
+      { "name": "rise-in", "value": "translateY(6px) + opacity 0 → 1, 250ms var(--ease-out)", "purpose": "Summary panels and turn-intro cards." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single action per view: create a room, lock a guess, start the game.",
+      "html": "<button class=\"ds-btn-primary\">Lock my guess</button>",
+      "css": ".ds-btn-primary { background: #ffd84d; color: #0e0e10; padding: 10px 24px; border: none; border-radius: 8px; font-weight: 600; font-family: 'Archivo', ui-sans-serif, sans-serif; font-size: 1rem; cursor: pointer; transition: transform 150ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { transform: scale(1.02); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:disabled { background: #1f1f24; color: #a3a3ad; cursor: not-allowed; transform: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action beside a primary (Join, Back home).",
+      "html": "<button class=\"ds-btn-outline\">Join</button>",
+      "css": ".ds-btn-outline { background: transparent; color: #f2f0ea; padding: 10px 24px; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; font-weight: 600; font-family: 'Archivo', ui-sans-serif, sans-serif; font-size: 1rem; cursor: pointer; transition: color 150ms, border-color 150ms; } .ds-btn-outline:hover { color: #ffd84d; border-color: #ffd84d; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Names, room codes, hints — ink field with hairline border.",
+      "html": "<input class=\"ds-input\" placeholder=\"Shrek fan #1\" />",
+      "css": ".ds-input { background: #0e0e10; color: #f2f0ea; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; font-family: 'Archivo', ui-sans-serif, sans-serif; font-size: 1rem; caret-color: #ffd84d; outline: none; width: 100%; } .ds-input::placeholder { color: rgba(163,163,173,0.6); } .ds-input:focus { border-color: #ffd84d; }"
+    },
+    {
+      "name": "Panel Card",
+      "kind": "card",
+      "refersTo": "panel-card",
+      "description": "Rails, hint feed, summary panels — the quiet chrome container.",
+      "html": "<div class=\"ds-panel\"><h3>The word so far</h3><p>R1 \u201cpool\u201d</p></div>",
+      "css": ".ds-panel { background: #17171a; border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 16px; color: #f2f0ea; font-family: 'Archivo', ui-sans-serif, sans-serif; } .ds-panel h3 { font-size: 0.875rem; font-weight: 600; margin: 0 0 8px; } .ds-panel p { margin: 0; color: #a3a3ad; font-size: 0.875rem; }"
+    },
+    {
+      "name": "Palette Card",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "The brand motif: 2\u00d72 secret draw; bottom-right cell ringed yellow is the target.",
+      "html": "<div class=\"ds-pcard\"><div class=\"ds-pcard-cell\" style=\"background:#e5484d\"></div><div class=\"ds-pcard-cell\" style=\"background:#ffb224\"></div><div class=\"ds-pcard-cell\" style=\"background:#46a758\"></div><div class=\"ds-pcard-cell ds-pcard-target\" style=\"background:#0090ff\"></div></div>",
+      "css": ".ds-pcard { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 180px; } .ds-pcard-cell { aspect-ratio: 1; border-radius: 8px; } .ds-pcard-target { box-shadow: 0 0 0 2px #ffd84d; }"
+    },
+    {
+      "name": "Pawn Dot",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "A player's marker on the board; white ring keeps it legible on any cell.",
+      "html": "<span class=\"ds-pawn\" style=\"background:#46a758\"></span>",
+      "css": ".ds-pawn { display: inline-block; width: 12px; height: 12px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.9); box-shadow: 0 0 0 1px rgba(0,0,0,0.55); }"
+    },
+    {
+      "name": "Lobby Chip",
+      "kind": "chip",
+      "refersTo": null,
+      "description": "Lap selector / small toggle chips.",
+      "html": "<div><button class=\"ds-chip ds-chip-on\">1</button><button class=\"ds-chip\">2</button></div>",
+      "css": ".ds-chip { background: transparent; color: #a3a3ad; border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; padding: 6px 14px; font-weight: 600; font-family: 'Archivo', ui-sans-serif, sans-serif; cursor: pointer; } .ds-chip-on { background: #ffd84d; color: #0e0e10; border-color: #ffd84d; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The paint-chip wall in a dark games parlor",
+    "overview": "HueHunch looks like a wall of paint swatches lit in a dark room: a near-black ink canvas on which the only saturated things are the colors players are hunting. Chrome stays quiet and neutral so the board reads as the protagonist. Playfulness comes from the palette itself and pawn choreography, never from ornament.",
+    "keyCharacteristics": [
+      "Ink ground with hairline borders; panels one step lighter, raised two.",
+      "One fixed color universe: 24\u00d710 hue/lightness grid + 6-step grayscale strip, 1\u20132px ink gaps.",
+      "Coordinate labels ride with every color; color-only information is banned.",
+      "Motion is transform/opacity only, 150\u2013250ms, strong ease-out; pawns drop, reveals stagger."
+    ],
+    "rules": [
+      { "name": "The Ink Carries the Color Rule", "body": "All saturation belongs to board cells, pawns, and the palette card. UI chrome never competes.", "section": "colors" },
+      { "name": "The Yellow Is the Action Rule", "body": "One primary action per view wears Pawn Yellow; everything else is outline or ghost.", "section": "colors" },
+      { "name": "The Coordinates Rule", "body": "Every color cell is labeled; color-only information is banned from gameplay meaning.", "section": "colors" }
+    ],
+    "dos": [
+      "Do pair every color with its coordinate label.",
+      "Do keep UI durations at 150\u2013250ms with cubic-bezier(0.23, 1, 0.32, 1).",
+      "Do honor prefers-reduced-motion: fades stay, movement goes.",
+      "Do use tabular numerals for anything that counts."
+    ],
+    "donts": [
+      "Don't introduce a second saturated accent.",
+      "Don't put color names, hexes, or emoji in hints.",
+      "Don't shadow panels or add glass/blur chrome.",
+      "Don't reshuffle or re-derive the board between sessions."
+    ]
+  }
+}
