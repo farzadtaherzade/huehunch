@@ -19,9 +19,11 @@ Exact hits score **3 / 2 / 1** points (round 1 pays most); landing on one of the
 ## Features
 
 - **One fixed color universe** — 24 hue columns × 10 lightness rows plus a grayscale strip, coordinate-labeled `B15`-style like the board-game classic that inspired it. The board never changes, so regular groups learn its geography.
-- **Real-time rooms** — create a room, share the code, up to 6 players. Live rosters, turn machine, per-round timers with auto-advance.
+- **Real-time rooms** — share an invite link; friends open it and name themselves. Up to 6 players, live rosters, per-phase timers with auto-advance.
 - **Anti-stall by design** — every phase has a deadline; if the host's tab is throttled in the background, other clients nudge it back to life over the channel.
+- **Race to the finish** — the board's top strip is a score track: pawns visibly advance as players score. Hosts pick a **Short (15)** or **Long (30)** track; first pawn to FINISH wins.
 - **Leaves don't break games** — a describer who disconnects voids their turn, scores nothing, and the table moves on.
+- **Built-in coach** — first-time players get a 4-step walkthrough; a **?** button replays it anytime ("maybe they forgot").
 - **Keyboard-playable board** — arrow keys roam the grid, Enter picks; reduced-motion honored throughout; every color paired with its coordinate label.
 - **Scoring that rewards good clues** — exact hits by round, card-square partial credit, describer bonuses.
 
@@ -68,7 +70,7 @@ src/lib/board.ts          the fixed 246-color universe (pure formula — same fo
 src/lib/game.ts          types, phase machine constants, scoring reducer
 src/lib/room-channel.ts  transport: BroadcastChannel ⇄ Supabase Realtime
 src/lib/use-room.ts      the room engine: host state machine, nudges, describer duties
-src/components/          ColorBoard, PaletteCard, Room (lobby + game)
+src/components/          ColorBoard, PaletteCard, ScoreTrack, Room (lobby + game)
 src/app/page.tsx         landing: color-wall hero, demo loop, how-it-plays, FAQ
 PRODUCT.md               product truth   ·   DESIGN.md design system
 ```

@@ -19,10 +19,10 @@ function build(): BoardCell[] {
     cells.push({ id: `S${i + 1}`, color: `hsl(0 0% ${l}%)`, label: `S${i + 1}`, strip: true });
   }
   for (let r = 0; r < ROWS; r++) {
-    const l = 32 + (r * 54) / (ROWS - 1); // dark, saturated top → pale bottom
+    const l = 30 + (r * 58) / (ROWS - 1); // deep saturated top → clean pale bottom
     for (let c = 0; c < COLS; c++) {
       const h = c * 15;
-      const s = 72 + 10 * Math.sin((r / (ROWS - 1)) * Math.PI); // vivid mid rows
+      const s = 82 + 10 * Math.sin((r / (ROWS - 1)) * Math.PI); // rich chroma, vivid mids
       cells.push({
         id: `${ROW_LETTERS[r]}${c + 1}`,
         color: `hsl(${h} ${s}% ${l}%)`,

@@ -30,12 +30,14 @@ A party game where words are the only tool and colors are the battlefield: the s
 
 ## Capabilities and Constraints
 
-- Rooms of 3–6 players, tuned for 4; join via 4-character room code.
-- Turn flow: private 2×2 card draw (target = bottom-right cell) → describer types one object-word hint per round → guessers get exactly one pawn move per round, locked until everyone has locked → reveal → next round; all 3 rounds always play.
+- Rooms of 3–6 players, tuned for 4; join via shared invite link (`/room/CODE` shows an inline name form) or 4-character room code.
+- Turn flow: private 2×2 card draw (target = bottom-right cell) → describer types one object-word hint per round, **two rounds per turn** → guessers get exactly one pawn move per round, locked until everyone has locked → reveal → **judging pause** (the card's four cells light up on the big board with the pawns that landed on them; auto-continues after 8s, host can skip) → next describer.
+- **Round-2 column lock**: round 1 is a free pick anywhere; round 2 the pawn may only slide within the same column as the round-1 pick (strip picks stay on the strip). Client-enforced (honesty by convention).
+- **Score track**: the board's top strip is a race track — pawns advance as players score. Host picks Short (15) or Long (30) spaces; **first pawn to reach FINISH wins instantly**; safety cap ends the game after everyone has described four times (furthest wins).
+- Scoring: exact target hit = 3 points in round 1, 2 in round 2; exact hit of one of the card's other three colors = 1 point; describer earns +1 per exact target hit on their turn.
 - Hints are typed by the describing player (not system-generated); object words are the expected style.
-- Scoring: exact target hit = 3/2/1 points by round; exact hit of one of the card's other three colors = 1 point; describer earns +1 per exact target hit on their turn.
-- Game length: host-configurable (1–3 laps; one lap = every player describes once).
-- Per-round timer with auto-lock so an absent player cannot stall the room.
+- Per-phase timers with auto-advance (and a nudge protocol so a hidden host tab cannot stall the room); a describer who leaves voids their turn.
+- First-time players get a 4-step coach overlay (skippable, remembered); a "?" button replays it anytime.
 - Landing page is the game's front door (hero + create/join), one site with the game.
 - Explicitly undecided: public matchmaking (deferred), persistence/leaderboards (deferred), i18n (English only for v1).
 

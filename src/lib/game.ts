@@ -6,7 +6,7 @@ export type Phase =
   | "hint" // describer composing round hint
   | "guessing" // guessers place + lock one move
   | "reveal" // all pawns shown
-  | "turn-summary" // card + target revealed, points landed
+  | "turn-summary" // judging pause: card highlighted on the board, scores move
   | "game-over";
 
 export interface Player {
@@ -38,26 +38,30 @@ export interface RoomState {
   code: string;
   hostId: string;
   players: Player[]; // join order; index decides pawn color and turn order
-  laps: number; // one lap = every player describes once
-  lap: number; // 1-based
+  trackLength: number; // score-track spaces; first pawn to reach the end wins
+  lap: number; // safety counter (game ends by race; cap at MAX_LAPS)
   turn: number; // 0-based index into players
   phase: Phase;
-  round: 1 | 2 | 3;
+  round: 1 | 2;
   hint: string | null;
   hints: string[]; // per-round hint history for the feed
   deadline: number | null; // epoch ms; clients render countdowns from this
   guesses: Guess[]; // locked guesses for the current round
-  roundGuesses: Guess[][]; // per-round history for scoring
+  roundGuesses: Guess[][]; // per-round history for scoring + column lock
   result: TurnResult | null;
 }
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 6;
+export const ROUNDS_PER_TURN = 2;
 export const HINT_SECONDS = 60;
 export const GUESS_SECONDS = 45;
 export const INTRO_MS = 4000;
 export const REVEAL_MS = 6000;
-export const SUMMARY_MS = 9000;
+export const JUDGE_MS = 8000; // judging pause before the next turn
+export const MAX_LAPS = 4; // safety cap: everyone described 4 times → furthest wins
+export const TRACK_SHORT = 15;
+export const TRACK_LONG = 30;
 export const PAWN_COLORS = ["#e5484d", "#ffb224", "#46a758", "#0090ff", "#8e4ec6", "#e93d82"];
 
 export function pawnColor(index: number): string {
@@ -73,7 +77,7 @@ export function newRoomState(code: string, hostId: string): RoomState {
     code,
     hostId,
     players: [],
-    laps: 1,
+    trackLength: TRACK_SHORT,
     lap: 1,
     turn: 0,
     phase: "lobby",
@@ -88,8 +92,21 @@ export function newRoomState(code: string, hostId: string): RoomState {
 }
 
 /**
- * Scoring (agreed in the interview, details delegated to us):
- * - first exact hit of the target: 3/2/1 points by round
+ * Round-2 movement lock: after the free first pick, a guesser may only slide
+ * within the same board column ("that area from top to bottom"). Grayscale
+ * strip picks lock to the strip itself. Client-enforced (honesty by convention).
+ */
+export function allowedCellsForRound2(firstPick: string, allCellIds: string[]): Set<string> {
+  if (firstPick.startsWith("S")) {
+    return new Set(allCellIds.filter((id) => id.startsWith("S")));
+  }
+  const col = firstPick.replace(/^[A-J]/, "");
+  return new Set(allCellIds.filter((id) => id.endsWith(col) && !id.startsWith("S")));
+}
+
+/**
+ * Scoring (confirmed across both interviews):
+ * - first exact hit of the target: 3 points in round 1, 2 in round 2
  * - never hit the target but landed exactly on one of the card's other three colors: 1 point
  * - describer: +1 per player who hit the exact target on their turn
  */
@@ -130,4 +147,9 @@ export function applyScores(state: RoomState, result: TurnResult): RoomState {
     return line ? { ...p, score: p.score + line.points } : p;
   });
   return { ...state, players, result };
+}
+
+/** Race-to-the-end: has anyone reached the track's finish? */
+export function raceWinner(state: RoomState): Player | null {
+  return state.players.find((p) => p.score >= state.trackLength) ?? null;
 }

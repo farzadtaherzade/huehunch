@@ -3,7 +3,7 @@
 import assert from "node:assert";
 import test from "node:test";
 import { boardCells, cellById, drawCard } from "./board.ts";
-import { scoreTurn } from "./game.ts";
+import { allowedCellsForRound2, scoreTurn } from "./game.ts";
 
 test("board: fixed universe, unique ids, coordinates valid", () => {
   assert.equal(boardCells.length, 24 * 10 + 6);
@@ -45,4 +45,20 @@ test("scoring: nobody hits, nobody scores", () => {
   const card = ["A1", "A2", "A3", "A4"];
   const { lines } = scoreTurn(card, [[{ playerId: "p1", cell: "J24" }], [], []], "d");
   assert.deepEqual(lines, []);
+});
+
+test("round-2 lock: same column as the first pick", () => {
+  const ids = boardCells.map((c) => c.id);
+  const allowed = allowedCellsForRound2("B15", ids);
+  assert.equal(allowed.size, 10); // rows A..J of column 15
+  assert.ok(allowed.has("B15") && allowed.has("F15") && allowed.has("J15"));
+  assert.ok(!allowed.has("B16") && !allowed.has("B14") && !allowed.has("A16"));
+});
+
+test("round-2 lock: strip picks stay on the strip", () => {
+  const ids = boardCells.map((c) => c.id);
+  const allowed = allowedCellsForRound2("S3", ids);
+  assert.equal(allowed.size, 6);
+  assert.ok(allowed.has("S1") && allowed.has("S6"));
+  assert.ok(!allowed.has("A1"));
 });

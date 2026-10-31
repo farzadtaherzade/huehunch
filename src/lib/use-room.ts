@@ -16,11 +16,14 @@ import {
   GUESS_SECONDS,
   HINT_SECONDS,
   INTRO_MS,
+  JUDGE_MS,
+  MAX_LAPS,
   MAX_PLAYERS,
   newRoomState,
+  raceWinner,
   REVEAL_MS,
+  ROUNDS_PER_TURN,
   scoreTurn,
-  SUMMARY_MS,
   type RoomState,
   type ScoreLine,
 } from "./game";
@@ -50,9 +53,9 @@ export function clearIdentity() {
 }
 
 /** Landing-page actions: mint an identity, stash it, navigate to /room/CODE. */
-export function createRoom(name: string, laps: number): string {
+export function createRoom(name: string, trackLength: number): string {
   const code = newRoomCode();
-  saveIdentity({ code, id: crypto.randomUUID(), name, host: true, laps });
+  saveIdentity({ code, id: crypto.randomUUID(), name, host: true, laps: trackLength });
   return code;
 }
 export function joinRoom(code: string, name: string) {
@@ -70,7 +73,8 @@ export interface RoomApi {
   joinError: string | null;
   mode: "supabase" | "broadcast";
   setPendingCell: (cell: string | null) => void;
-  setLaps: (laps: number) => void;
+  setLaps: (trackLength: number) => void;
+  skipPause: () => void;
   startGame: () => void;
   playAgain: () => void;
   sendHint: (text: string) => void;
@@ -150,7 +154,7 @@ export function useRoom(code: string): RoomApi {
         turn = 0;
         lap += 1;
       }
-      if (lap > s.laps) {
+      if (lap > MAX_LAPS) {
         publishState({ ...s, turn, lap, phase: "game-over", deadline: null, hint: null, guesses: [], roundGuesses: [], result: null });
         return;
       }
@@ -179,10 +183,10 @@ export function useRoom(code: string): RoomApi {
         publishState({ ...cur, phase: "reveal", deadline: Date.now() + REVEAL_MS });
         break;
       case "reveal":
-        if (cur.round < 3) {
-          publishState({ ...cur, phase: "hint", round: (cur.round + 1) as 1 | 2 | 3, hint: null, guesses: [], deadline: Date.now() + HINT_SECONDS * 1000 });
+        if (cur.round < ROUNDS_PER_TURN) {
+          publishState({ ...cur, phase: "hint", round: (cur.round + 1) as 1 | 2, hint: null, guesses: [], deadline: Date.now() + HINT_SECONDS * 1000 });
         } else {
-          publishState({ ...cur, phase: "turn-summary", deadline: Date.now() + SUMMARY_MS + 4000 });
+          publishState({ ...cur, phase: "turn-summary", deadline: Date.now() + JUDGE_MS + 4000 });
         }
         break;
       case "turn-summary":
@@ -300,7 +304,13 @@ export function useRoom(code: string): RoomApi {
           }
           case "results": {
             if (s.phase !== "turn-summary" || s.result || msg.playerId !== describerIdOf(s)) return;
-            publishState(applyScores(s, { target: msg.card[3], card: msg.card, lines: msg.lines as ScoreLine[], voided: msg.voided }));
+            const scored = applyScores(s, { target: msg.card[3], card: msg.card, lines: msg.lines as ScoreLine[], voided: msg.voided });
+            // Race to the end: a pawn reaching the finish ends the game now.
+            if (raceWinner(scored)) {
+              publishState({ ...scored, phase: "game-over", deadline: null });
+              return;
+            }
+            publishState(scored);
             return;
           }
           default:
@@ -334,7 +344,7 @@ export function useRoom(code: string): RoomApi {
         const s: RoomState = saved ? (JSON.parse(saved) as RoomState) : newRoomState(code, meRef.current!.id);
         if (!saved) {
           s.players = [{ id: meRef.current!.id, name: meRef.current!.name, score: 0, connected: true }];
-          if (meRef.current!.laps) s.laps = meRef.current!.laps;
+          if (meRef.current!.laps) s.trackLength = meRef.current!.laps;
         } else {
           s.players = s.players.map((p) => (p.id === meRef.current!.id ? { ...p, connected: true } : p));
         }
@@ -362,7 +372,7 @@ export function useRoom(code: string): RoomApi {
       if (timerRef.current) window.clearTimeout(timerRef.current);
       t?.close();
     };
-  }, [code, publishState, runDescriberDuties, hostTick]);
+  }, [code, publishState, runDescriberDuties, hostTick, notePhase]);
 
   // Host: reschedule the phase timer after every state change.
   useEffect(() => {
@@ -386,10 +396,17 @@ export function useRoom(code: string): RoomApi {
     (laps: number) => {
       const s = hostRef.current;
       if (!s || s.phase !== "lobby") return;
-      publishState({ ...s, laps });
+      publishState({ ...s, trackLength: laps });
     },
     [publishState],
   );
+
+  /** Host skips the judging pause. */
+  const skipPause = useCallback(() => {
+    const s = hostRef.current;
+    if (!s || s.phase !== "turn-summary") return;
+    advanceTurn(s);
+  }, [advanceTurn]);
 
   const startGame = useCallback(() => {
     const s = hostRef.current;
@@ -454,6 +471,7 @@ export function useRoom(code: string): RoomApi {
     mode: transportMode(),
     setPendingCell,
     setLaps,
+    skipPause,
     startGame,
     playAgain,
     sendHint,

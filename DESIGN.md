@@ -25,6 +25,10 @@ typography:
     fontFamily: "'Archivo', ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
+  micro:
+    fontFamily: "'Archivo', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "8px"
+    fontWeight: 400
 rounded:
   cell: "2px"
   control: "8px"
@@ -145,7 +149,10 @@ Cells are near-square tiles at 2px radius separated by the canvas itself. Contro
 ### Color Board (signature)
 - 24×10 hue/lightness grid + 6-step grayscale strip, coordinate labels at 8px in the gutters, 1–2px ink gaps.
 - Cells scale 1.12 on hover (pointer devices only); a picked cell gets a 2px white inset ring.
-- Pawns: 10–12px dots, white ring + 1px ink shadow, drop in at 200ms ease-out; reveals stagger 50ms per pawn. Full keyboard roving-tabbit navigation with arrow keys.
+- Pawns: 10–12px dots, white ring + 1px ink shadow; first placement drops in at 200ms ease-out, moves between cells slide (FLIP-measured transform, 250ms); reveals stagger 50ms per pawn. Round 2 dims cells outside the locked column. Full keyboard roving-tabindex navigation with arrow keys.
+
+### Score Track (signature)
+- A slim grayscale pawn strip above the board: START → FINISH ramp cells, one pawn per player resting at their score, sliding forward (FLIP transform, 250ms) when points land at the judging pause. Hosts pick 15 or 30 spaces.
 
 ### Palette Card (signature)
 - 2×2 color squares (8px radius) with coordinate labels beneath; the bottom-right slot is the target — ringed in Pawn Yellow with a "target" tag when revealed.

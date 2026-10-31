@@ -38,12 +38,18 @@ const clickCell = (page, id) =>
   }, id);
 
 // The describer's page shows their private card with a "target" marker —
-// read the target's coordinate so a guesser can land an exact hit.
+// read the target's coordinate so guessers can land exact hits.
 const readTarget = (page) =>
   page.evaluate(() => {
     const t = [...document.querySelectorAll("span")].find((s) => s.textContent === "target");
     return t?.previousElementSibling?.textContent ?? null;
   });
+
+const dismissCoach = async (page) => {
+  for (const t of ["Got it", "Skip"]) {
+    if (await clickButton(page, t)) return;
+  }
+};
 
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
@@ -63,7 +69,7 @@ function watch(page, name) {
 }
 
 try {
-  // Landing: hero viewport + full page + mobile.
+  // Landing: hero viewport + full page + mobile full page.
   const land = watch(await browser.newPage(), "land");
   await land.setViewport({ width: 1440, height: 900 });
   await land.goto(BASE, { waitUntil: "networkidle0", timeout: 60000 });
@@ -82,13 +88,14 @@ try {
   await host.goto(BASE, { waitUntil: "networkidle0" });
   await host.type("#name", "Maya");
   await clickButton(host, "Create a room");
-  await waitFor(host, "Room code");
+  await waitFor(host, "Share invite link");
+  await dismissCoach(host);
   const code = new URL(host.url()).pathname.split("/")[2].toUpperCase();
   console.log("room code:", code);
   await sleep(400);
   await shot(host, "lobby-host");
 
-  // Three joiner tabs.
+  // Three joiner tabs (identities injected, then reload).
   const joiners = [];
   const names = ["Sam", "Ana", "Tom"];
   for (let i = 0; i < 3; i++) {
@@ -103,6 +110,7 @@ try {
       names[i],
     );
     await p.reload({ waitUntil: "networkidle0" });
+    await dismissCoach(p);
     joiners.push(p);
   }
   await sleep(1500);
@@ -110,8 +118,6 @@ try {
   await shot(host, "lobby-full");
   console.log("lobby captured");
 
-  // Host sets 1 lap and starts. bringToFront keeps its timers unthrottled —
-  // the nudge protocol is the fallback, not the happy path.
   await host.bringToFront();
   await clickButton(host, "Start the game");
   await waitFor(host, "describes", 20000);
@@ -119,98 +125,103 @@ try {
   await shot(host, "turn-intro");
   console.log("turn-intro captured");
 
-  // One full turn: 3 rounds of hint -> all guessers pick & lock.
-  const guessCells = [
-    ["B15", "C16", "D17"],
-    ["E18", "F19", "G20"],
-    ["H21", "I22", "J23"],
-  ];
-  for (let round = 0; round < 3; round++) {
-    await waitFor(host, "give them a word", 25000);
-    await host.type("input[aria-label='Your hint']", ["pool", "swamp", "ogre"][round]);
-    await clickButton(host, "Send hint");
-    await sleep(600);
-    const target = round === 0 ? await readTarget(host) : null;
-    if (round === 0) await shot(joiners[0], "guessing");
-    for (let j = 0; j < joiners.length; j++) {
-      const aim = round === 0 && j === 0 && target ? target : guessCells[round][j];
-      await clickCell(joiners[j], aim);
-      await clickButton(joiners[j], "Lock my guess");
-      await sleep(250);
-    }
-    await waitFor(host, "revealed", 20000);
-    if (round === 0) await shot(joiners[0], "reveal");
-    console.log(`round ${round + 1} revealed`);
-    await sleep(6500);
-  }
+  const pages = [host, ...joiners]; // turn order = join order: Maya, Sam, Ana, Tom
+  const pickCell = new Map(); // page -> first-round pick (column lock for round 2)
+  const rowOf = (cell) => cell[0].charCodeAt(0);
+  const colOf = (cell) => cell.slice(1);
 
-  await waitFor(host, "The card, revealed", 20000);
-  await host.bringToFront();
-  await sleep(900);
-  await shot(host, "turn-summary");
-  console.log("turn-summary captured");
+  let turn = 0;
+  let over = false;
+  while (!over && turn < 10) {
+    const dp = pages[turn % pages.length];
+    await dp.bringToFront();
+    const target = await readTarget(dp);
+    console.log(`[turn ${turn}] describer=${turn % pages.length === 0 ? "Maya" : names[(turn % pages.length) - 1]} target=${target}`);
 
-  // Remaining turns in join order: Sam, Ana, Tom describe.
-  const dumpAll = async (tag) => {
-    for (const [name, p] of [["host", host], ...joiners.map((p, i) => [`joiner${i}`, p])]) {
-      const text = await Promise.race([
-        p.evaluate(() => document.body.innerText.replace(/\n+/g, " | ").slice(0, 220)),
-        sleep(4000).then(() => "EVAL BLOCKED"),
-      ]);
-      console.log(`[dump ${tag} ${name}]`, text);
-    }
-  };
+    // Sam's tab goes phone-sized for Maya's turn: mobile game-state captures.
+    if (turn === 0) await joiners[0].setViewport({ width: 390, height: 844 });
 
-  try {
-    for (const who of names) {
-      const dp = joiners[names.indexOf(who)];
-      await dp.bringToFront();
-      const guessers = [host, ...joiners.filter((p) => p !== dp)];
-      for (let r = 0; r < 3; r++) {
-        await waitFor(dp, "give them a word", 40000);
-        await dp.type("input[aria-label='Your hint']", r === 0 ? "something" : "more words");
-        const hintSent = await clickButton(dp, "Send hint");
-        console.log(`[turn ${who} r${r}] hint input clicked: ${hintSent}`);
-        await sleep(500);
-        const target = r === 0 ? await readTarget(dp) : null;
-        for (const [gi, g] of guessers.entries()) {
-          const aim = r === 0 && gi === 0 && target ? target : guessCells[r % 3][Math.floor(Math.random() * 3)];
-          const picked = await clickCell(g, aim);
-          const locked = await clickButton(g, "Lock my guess");
-          console.log(`[turn ${who} r${r}] guesser${gi} aim=${aim} pick:${picked} lock:${locked}`);
-          await sleep(200);
+    for (let r = 1; r <= 2; r++) {
+      await waitFor(dp, "give them a word", 40000);
+      await dp.type("input[aria-label='Your hint']", r === 1 ? "something" : "more words");
+      await clickButton(dp, "Send hint");
+      await sleep(600);
+      if (turn === 0 && r === 1) await shot(joiners[0], "guessing");
+      if (turn === 0 && r === 1) await shot(joiners[1], "guessing-desktop");
+      const guessers = pages.filter((p) => p !== dp);
+      for (const [gi, g] of guessers.entries()) {
+        let aim;
+        if (gi === 0 && target) {
+          aim = target; // race driver: first guesser always nails it
+        } else if (r === 2 && pickCell.has(g)) {
+          const first = pickCell.get(g);
+          const nextRow = String.fromCharCode(Math.min(rowOf(first) + 3, "J".charCodeAt(0)));
+          aim = `${nextRow}${colOf(first)}`; // column lock: same column, new row
+        } else {
+          aim = ["B3", "E8", "H12", "C19", "F21"][Math.floor(Math.random() * 5)];
         }
-        await waitFor(dp, "revealed", 30000);
-        await sleep(6500);
+        pickCell.set(g, aim);
+        const picked = await clickCell(g, aim);
+        const locked = await clickButton(g, "Lock my guess");
+        console.log(`[turn ${turn} r${r}] guesser${gi} aim=${aim} pick:${picked} lock:${locked}`);
+        await sleep(200);
       }
-      console.log(`${who}'s turn done`);
+      await waitFor(dp, "revealed", 25000);
+      if (turn === 0 && r === 2) {
+        await shot(joiners[0], "reveal");
+        await shot(joiners[1], "reveal-desktop");
+      }
+      console.log(`[turn ${turn}] round ${r} revealed`);
+      await sleep(6600);
     }
-  } catch (e) {
-    console.log("STALL DETECTED:", e.message?.slice(0, 120));
-    await dumpAll("stall");
-    throw e;
-  }
 
-  let ended = false;
-  for (let i = 0; i < 12; i++) {
-    await sleep(5000);
-    const t = await Promise.race([
-      host.evaluate(() => document.body.innerText.replace(/\n+/g, " | ").slice(0, 130)),
-      sleep(4000).then(() => "EVAL BLOCKED"),
+    // Judging pause — OR an instant race win (someone reached FINISH).
+    const pausedOrOver = await Promise.race([
+      waitFor(host, "Judge the card", 25000)
+        .then(() => "pause")
+        .catch(() => null),
+      waitFor(host, "Final scores", 25000)
+        .then(() => "over")
+        .catch(() => null),
+      sleep(26000).then(() => null),
     ]);
-    console.log(`[endgame t+${(i + 1) * 5}s]`, t.slice(0, 120));
-    if (typeof t === "string" && (t.includes("Final scores") || t.includes("wins"))) {
-      ended = true;
+    if (pausedOrOver === "over" || (await host.evaluate(() => document.body.innerText.includes("Final scores")))) {
+      over = true;
       break;
     }
+    if (pausedOrOver !== "pause") {
+      console.log(`[turn ${turn}] no pause and no game over — stall`);
+      break;
+    }
+    if (turn === 0) {
+      await host.bringToFront();
+      await sleep(600);
+      await shot(host, "pause");
+      await joiners[0].setViewport({ width: 1440, height: 900 });
+      console.log("pause captured");
+    }
+    const endText = await Promise.race([
+      host.evaluate(() => document.body.innerText.slice(0, 400)),
+      sleep(4000).then(() => ""),
+    ]);
+    if (endText.includes("wins!") || endText.includes("Final scores")) {
+      over = true;
+      break;
+    }
+    await host.bringToFront();
+    if (!(await clickButton(host, "Continue"))) {
+      await sleep(9000); // no button visible — let the pause run out
+    }
+    turn++;
   }
-  if (ended) {
+
+  if (over) {
     await host.bringToFront();
     await sleep(900);
     await shot(host, "game-over");
     console.log("CAPTURE OK");
   } else {
-    await dumpAll("endgame-stall");
+    console.log("CAPTURE INCOMPLETE — game did not end in 10 turns");
   }
 } finally {
   await browser.close();

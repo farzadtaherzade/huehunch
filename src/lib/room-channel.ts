@@ -32,8 +32,9 @@ export async function openChannel(
   const receive = (msg: RoomMessage) => {
     try {
       onMessage(msg);
-    } catch {
-      // one bad handler must not kill the channel
+    } catch (e) {
+      // one bad handler must not kill the channel — but never silently
+      console.error("[huehunch] message handler failed", msg.type, e);
     }
   };
 

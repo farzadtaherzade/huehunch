@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ColorBoard } from "@/components/ColorBoard";
 import { PaletteCard } from "@/components/PaletteCard";
+import { TRACK_SHORT } from "@/lib/game";
 import { createRoom, joinRoom } from "@/lib/use-room";
 
 export default function Landing() {
@@ -69,7 +70,7 @@ function Hero() {
   const onCreate = () => {
     const n = guard();
     if (!n) return;
-    router.push(`/room/${createRoom(n, 1)}`);
+    router.push(`/room/${createRoom(n, TRACK_SHORT)}`);
   };
 
   const onJoin = () => {
@@ -98,7 +99,7 @@ function Hero() {
         className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(ellipse 62% 58% at 50% 46%, rgba(14,14,16,0.92) 0%, rgba(14,14,16,0.55) 58%, rgba(14,14,16,0.12) 100%)",
+            "radial-gradient(ellipse 62% 58% at 50% 46%, rgba(14,14,16,0.88) 0%, rgba(14,14,16,0.48) 58%, rgba(14,14,16,0.08) 100%)",
         }}
       />
       <div
@@ -173,7 +174,7 @@ function DemoLoop() {
       </p>
       <div className="mt-10 flex flex-col items-center gap-8 rounded-2xl border border-line bg-panel p-8 sm:flex-row sm:gap-12">
         <div className="w-44 shrink-0">
-          <p className="mb-2 text-[11px] text-mute">the describer&apos;s secret card</p>
+          <p className="mb-2 text-xs text-mute">the describer&apos;s secret card</p>
           <PaletteCard card={["B23", "D2", "I6", "F12"]} />
         </div>
         <div className="flex-1 text-center sm:text-left">
@@ -209,12 +210,17 @@ const STEPS = [
   {
     n: "2",
     title: "Describe",
-    body: "One object word per round — “pool”, “Shrek”, “moss”. No color names, no letters. Three rounds, three words.",
+    body: "One object word per round — “pool”, “Shrek”, “moss”. No color names, no letters. Two rounds, two words.",
   },
   {
     n: "3",
     title: "Hunt",
-    body: "Everyone else moves their pawn once per round and locks. Exact cell scores 3, 2 or 1 — first round pays most.",
+    body: "Round 1: pick any cell and lock. Round 2: one more word — but your pawn stays in the same column. Exact hit pays 3, then 2.",
+  },
+  {
+    n: "4",
+    title: "Race",
+    body: "Points slide your pawn along the top track. First pawn to FINISH wins — hosts pick a short (15) or long (30) track.",
   },
 ];
 
@@ -222,8 +228,8 @@ function Steps() {
   return (
     <section className="border-y border-line bg-panel/40">
       <div className="mx-auto max-w-5xl px-6 py-24">
-        <h2 className="font-display text-3xl tracking-tight sm:text-4xl">Three moves, over and over.</h2>
-        <div className="mt-12 grid gap-10 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line">
+        <h2 className="font-display text-3xl tracking-tight sm:text-4xl">Four moves, over and over.</h2>
+        <div className="mt-12 grid gap-10 sm:grid-cols-2 sm:gap-0 lg:grid-cols-4 sm:divide-x sm:divide-line">
           {STEPS.map((s, i) => (
             <div key={s.n} className={`flex gap-5 sm:px-8 ${i === 0 ? "sm:pl-0" : ""}`}>
               <span className="font-display text-6xl leading-none text-accent">{s.n}</span>
