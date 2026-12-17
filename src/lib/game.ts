@@ -101,7 +101,7 @@ export function allowedCellsForRound2(firstPick: string, allCellIds: string[]): 
     return new Set(allCellIds.filter((id) => id.startsWith("S")));
   }
   const col = firstPick.replace(/^[A-J]/, "");
-  return new Set(allCellIds.filter((id) => id.endsWith(col) && !id.startsWith("S")));
+  return new Set(allCellIds.filter((id) => id.slice(1) === col && !id.startsWith("S")));
 }
 
 /**

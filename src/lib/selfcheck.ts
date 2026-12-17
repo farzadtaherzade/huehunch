@@ -50,6 +50,7 @@ test("scoring: nobody hits, nobody scores", () => {
 test("round-2 lock: same column as the first pick", () => {
   const ids = boardCells.map((c) => c.id);
   const allowed = allowedCellsForRound2("B15", ids);
+  assert.equal(allowedCellsForRound2("A1", ids).size, 10);
   assert.equal(allowed.size, 10); // rows A..J of column 15
   assert.ok(allowed.has("B15") && allowed.has("F15") && allowed.has("J15"));
   assert.ok(!allowed.has("B16") && !allowed.has("B14") && !allowed.has("A16"));

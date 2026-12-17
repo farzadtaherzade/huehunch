@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { ColorBoard, type BoardPawn } from "@/components/ColorBoard";
 import { PaletteCard } from "@/components/PaletteCard";
 import { ScoreTrack } from "@/components/ScoreTrack";
-import { boardCells } from "@/lib/board";
+import { Brand } from "@/components/Brand";
+import "./room.css";
+import { boardCells, cellById, cellColor } from "@/lib/board";
 import {
   allowedCellsForRound2,
   pawnColor,
   TRACK_LONG,
   TRACK_SHORT,
-  type Player,
   type RoomState,
 } from "@/lib/game";
 import { joinRoom, loadIdentity, useRoom, type Identity } from "@/lib/use-room";
@@ -27,7 +28,7 @@ export function Room({ code }: { code: string }) {
     setMounted(true);
     const id = loadIdentity();
     setMe(id && id.code === code.toUpperCase() ? id : null);
-    if (!localStorage.getItem("huehunch:coached")) setCoachOpen(true);
+    if (id?.code === code.toUpperCase() && !localStorage.getItem("huehunch:coached")) setCoachOpen(true);
   }, [code]);
 
   useEffect(() => {
@@ -44,17 +45,17 @@ export function Room({ code }: { code: string }) {
 
   if (!me) {
     return (
-      <>
-        <JoinGate code={code} onJoin={() => setMe(loadIdentity())} />
-        <Coach open={coachOpen} onClose={() => setCoachOpen(false)} />
-      </>
+      <JoinGate code={code} onJoin={() => {
+        setMe(loadIdentity());
+        setCoachOpen(!localStorage.getItem("huehunch:coached"));
+      }} />
     );
   }
 
   return (
     <>
       <RoomInner key={me.id} code={code} onIdentityLost={() => setMe(null)} onHelp={() => setCoachOpen(true)} />
-      <Coach open={coachOpen} onClose={() => setCoachOpen(false)} />
+      {coachOpen && <Coach onClose={() => setCoachOpen(false)} />}
     </>
   );
 }
@@ -83,9 +84,9 @@ function JoinGate({ code, onJoin }: { code: string; onJoin: () => void }) {
 
   return (
     <Centered>
-      <p className="text-mute">You&apos;ve been invited to a HueHunch table</p>
-      <h1 className="mt-2 font-display text-5xl tracking-[0.15em]">{code.toUpperCase()}</h1>
-      <div className="mt-8 w-full max-w-xs rounded-2xl border border-line bg-panel p-5 text-left">
+      <Brand />
+      <h1 className="mt-6 font-display text-2xl">Join room {code.toUpperCase()}</h1>
+      <div className="mt-6 w-full max-w-sm rounded-2xl bg-panel p-6 text-left">
         <label htmlFor="join-name" className="text-sm font-medium">
           Your name
         </label>
@@ -96,7 +97,7 @@ function JoinGate({ code, onJoin }: { code: string; onJoin: () => void }) {
           onKeyDown={(e) => e.key === "Enter" && join()}
           maxLength={14}
           autoFocus
-          placeholder="Shrek fan #1"
+          placeholder="Your nickname"
           className="mt-1.5 w-full rounded-lg border border-line bg-ink px-3 py-2.5 outline-none placeholder:text-mute/60 focus:border-accent"
         />
         {error && (
@@ -139,25 +140,25 @@ const COACH_STEPS = [
   },
 ];
 
-function Coach({ open, onClose }: { open: boolean; onClose: () => void }) {
+function Coach({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
-  if (!open) return null;
+
   const s = COACH_STEPS[step];
   const last = step === COACH_STEPS.length - 1;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/85 p-4 sm:items-center">
-      <div
-        className="w-full max-w-sm rounded-2xl border border-accent/40 bg-panel p-6"
-        style={{ animation: "rise-in 200ms var(--ease-out)" }}
-        role="dialog"
-        aria-label="How to play"
-      >
-        <p className="text-xs text-mute tabular">
+    <dialog ref={el => { if (el && !el.open) el.showModal(); }} onCancel={onClose}
+      className="m-auto w-[92%] max-w-sm rounded-3xl bg-panel p-6 text-chalk backdrop:bg-black/80" aria-label="How to play">
+        <div className="mb-6 flex items-center justify-between">
+          <Brand />
+          <div className="w-20"><PaletteCard card={["G19","F5","G11","G23"]} revealTarget compact /></div>
+        </div>
+        <p className="text-sm text-mute tabular">
           {step + 1} / {COACH_STEPS.length}
         </p>
         <h2 className="mt-1 font-display text-2xl tracking-tight">{s.title}</h2>
-        <p className="mt-3 text-sm leading-relaxed text-chalk/85">{s.body}</p>
+        <p className="mt-3 leading-relaxed">{s.body}</p>
         <div className="mt-5 flex gap-2">
+          {step > 0 && <button className="px-2" onClick={() => setStep(step - 1)}>Back</button>}
           {!last && (
             <button
               onClick={onClose}
@@ -173,12 +174,11 @@ function Coach({ open, onClose }: { open: boolean; onClose: () => void }) {
             {last ? "Got it — let's play" : "Next"}
           </button>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }
 
-/* ---------------------------------- lobby ---------------------------------- */
+/* --------------------------------- lobby ---------------------------------- */
 
 function Lobby({
   room,
@@ -190,7 +190,7 @@ function Lobby({
   onHelp: () => void;
 }) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const share = async () => {
     const url = `${location.origin}/room/${state.code}`;
@@ -198,36 +198,35 @@ function Lobby({
       try {
         await navigator.share({ title: "HueHunch — join my table", url });
         return;
-      } catch {
-        // user dismissed the share sheet — fall through to clipboard
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
       }
     }
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice("Invite link copied");
+    } catch {
+      setNotice("Copy the room link from your address bar.");
+    }
+    window.setTimeout(() => setNotice(""), 3000);
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-6 py-6">
+    <main className="lobby">
       <header className="flex items-center justify-between">
-        <button onClick={() => { room.leave(); router.push("/"); }} className="text-sm text-mute transition-colors hover:text-chalk">
-          ← Leave
-        </button>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onHelp}
-            aria-label="How to play"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-sm font-semibold text-mute transition-colors hover:border-accent hover:text-accent"
-          >
-            ?
-          </button>
-          <span className="text-sm text-mute">lobby</span>
+        <Brand />
+        <div className="flex items-center gap-5">
+          <button onClick={onHelp}>How to play</button>
+          <button onClick={() => { room.leave(); router.push("/"); }}>Leave</button>
         </div>
       </header>
-
-      <div className="mt-8 text-center sm:mt-12">
-        <p className="text-mute">Share this invite — friends open the link and name themselves</p>
-        <div className="mt-2 font-display text-5xl tracking-[0.2em] sm:text-6xl">{state.code}</div>
+      <div className="lobby-body">
+      <div className="invite">
+        <h1 className="font-display text-2xl">Room code</h1>
+        <div className="room-code">{Array.from(state.code, (letter, i) => (
+          <span key={i} style={{background:cellColor(["G19","F5","G11","G23"][i])}}>{letter}</span>
+        ))}</div>
+        <p>{room.mode === "broadcast" ? "Open a new tab in this browser for each player." : "Share the code or invite link with your friends."}</p>
         <button
           onClick={share}
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3 font-semibold text-ink transition-transform duration-150 [transition-timing-function:var(--ease-out)] hover:scale-[1.02] active:scale-[0.98]"
@@ -245,31 +244,31 @@ function Lobby({
           Share invite link
         </button>
         <p className="mt-2 h-5 text-sm text-accent" role="status">
-          {copied ? "link copied — send it to your table" : ""}
+          {notice}
         </p>
       </div>
 
-      <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-panel sm:mt-10">
+      <div className="roster">
+      <h2 className="flex justify-between font-display text-xl">Players <span>{state.players.length} / 6</span></h2>
+      <ul className="mt-5 grid gap-2" aria-live="polite">
         {state.players.map((p, i) => (
-          <li key={p.id} className="flex items-center gap-3 px-5 py-3">
-            <span className="h-3.5 w-3.5 rounded-full border border-white/80" style={{ background: pawnColor(i) }} />
-            <span className="font-medium">{p.name}</span>
-            {p.id === state.hostId && <span className="rounded-md bg-raise px-2 py-0.5 text-xs text-mute">host</span>}
-            {!p.connected && <span className="text-xs text-punch">left</span>}
+          <li key={p.id} className="flex items-center gap-3 rounded-xl bg-raise p-3">
+            <span className="avatar" style={{ background: pawnColor(i) }}>{p.name[0]}</span>
+            <span className="truncate font-semibold">{p.name}{p.id === room.meId && " (you)"}</span>
+            {p.id === state.hostId && <span className="ml-auto text-accent">Host</span>}
           </li>
         ))}
       </ul>
-
       <div className="mt-6 flex flex-col items-center gap-4">
         {room.isHost ? (
           <>
             <fieldset className="flex flex-wrap items-center justify-center gap-3 text-sm">
               <legend className="sr-only">Track length</legend>
-              <span className="text-mute">Track:</span>
+              <span className="text-mute">Race to</span>
               <button
                 onClick={() => room.setLaps(TRACK_SHORT)}
                 aria-pressed={state.trackLength === TRACK_SHORT}
-                className={`rounded-lg px-3.5 py-1.5 font-semibold transition-colors duration-150 ${
+                className={`rounded-full px-3.5 py-3 font-semibold transition-colors duration-150 ${
                   state.trackLength === TRACK_SHORT ? "bg-accent text-ink" : "border border-line text-mute hover:text-chalk"
                 }`}
               >
@@ -278,13 +277,13 @@ function Lobby({
               <button
                 onClick={() => room.setLaps(TRACK_LONG)}
                 aria-pressed={state.trackLength === TRACK_LONG}
-                className={`rounded-lg px-3.5 py-1.5 font-semibold transition-colors duration-150 ${
+                className={`rounded-full px-3.5 py-3 font-semibold transition-colors duration-150 ${
                   state.trackLength === TRACK_LONG ? "bg-accent text-ink" : "border border-line text-mute hover:text-chalk"
                 }`}
               >
                 Long · 30
               </button>
-              <span className="text-mute">— first pawn to FINISH wins</span>
+              <span className="text-mute">points</span>
             </fieldset>
             <button
               onClick={room.startGame}
@@ -294,12 +293,14 @@ function Lobby({
               Start the game
             </button>
             {state.players.length < 3 && (
-              <p className="text-sm text-mute">Need at least 3 players — {3 - state.players.length} more to go.</p>
+              <p className="text-sm text-mute">Waiting for {3 - state.players.length} more {state.players.length === 2 ? "player" : "players"}.</p>
             )}
           </>
         ) : (
-          <p className="text-mute">Waiting for the host to start…</p>
+          <p className="text-mute">First to {state.trackLength} points wins. Waiting for the host…</p>
         )}
+      </div>
+      </div>
       </div>
     </main>
   );
@@ -360,10 +361,6 @@ function Game({ room, state, onHelp }: { room: ReturnType<typeof useRoom>; state
   const myIndex = me ? state.players.indexOf(me) : 0;
   const iAmDescriber = room.describerId === room.meId;
   const describer = state.players.find((p) => p.id === room.describerId);
-  const lockedCount = state.guesses.length;
-  const guesserCount = state.players.filter((p) => p.connected && p.id !== room.describerId).length;
-  const nextDescriber = state.players[(state.turn + 1) % state.players.length];
-
   const canPick = !iAmDescriber && state.phase === "guessing" && !room.myGuess;
 
   // Round-2 column lock: after the free first pick, only the same column.
@@ -400,120 +397,112 @@ function Game({ room, state, onHelp }: { room: ReturnType<typeof useRoom>; state
         ? { cell: room.myGuess, playerIndex: myIndex }
         : null;
 
-  const banner = (() => {
-    switch (state.phase) {
-      case "turn-intro":
-        return `${describer?.name ?? "Someone"} describes — watch for their card`;
-      case "hint":
-        return iAmDescriber ? `Round ${state.round} of 2 — give them a word` : `${describer?.name} is picking a word…`;
-      case "guessing":
-        return `Round ${state.round} of 2 — find the color they mean${state.round === 2 ? " (stay in your column)" : ""}`;
-      case "reveal":
-        return `Round ${state.round} revealed`;
-      case "turn-summary":
-        return "Judge the card on the board";
-      case "game-over":
-        return "Final scores";
-    }
-  })();
-
-  const hintLine =
-    state.hints.filter(Boolean).length > 0
-      ? state.hints
-          .map((h, i) => (h ? `R${i + 1} “${h}”` : null))
-          .filter(Boolean)
-          .join("  ·  ")
-      : "No words yet";
-
-  const dimmed = state.phase === "turn-intro" || state.phase === "game-over";
+  const judging = state.phase === "turn-summary";
+  const revealed = state.phase === "reveal" || judging;
+  const first = state.roundGuesses[0]?.find(g => g.playerId === room.meId)?.cell;
+  const focus = canPick ? hoverCellLabel ?? room.pendingCell : null;
+  const hints = state.hints.filter(Boolean);
+  const title = {
+    lobby: "Lobby",
+    "turn-intro": `${describer?.name} describes`,
+    hint: iAmDescriber ? "Your turn, give them a word" : `${describer?.name} is thinking…`,
+    guessing: iAmDescriber ? "Watch the guesses come in" : room.myGuess ? "Guess locked" : "Find the color",
+    reveal: `Round ${state.round} revealed`,
+    "turn-summary": "Judge the card",
+    "game-over": "Final scores",
+  }[state.phase];
+  const visibleCard = judging ? state.result?.card : iAmDescriber ? room.card : null;
+  const active = state.players.filter(p => p.connected && p.id !== room.describerId);
+  const locked = active.filter(p => state.guesses.some(g => g.playerId === p.id)).length;
 
   return (
-    <main className="flex min-h-dvh flex-col pb-20 lg:mx-auto lg:max-w-[1720px] lg:px-6 lg:pb-6">
-      <header className="flex items-center justify-between gap-3 px-3 pt-3 lg:px-0">
-        <div className="flex items-baseline gap-2">
-          <span className="font-display text-base tracking-tight lg:text-lg">HueHunch</span>
-          <span className="text-xs text-mute tabular lg:text-sm">{state.code}</span>
-        </div>
-        <p className="hidden text-center text-sm font-medium text-chalk/90 lg:block" aria-live="polite">
-          {banner}
-        </p>
-        <div className="flex items-center gap-3">
-          <Timer deadline={state.deadline} />
-          <button
-            onClick={onHelp}
-            aria-label="How to play"
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-line text-xs font-semibold text-mute transition-colors hover:border-accent hover:text-accent"
-          >
-            ?
-          </button>
-          <button onClick={() => { room.leave(); router.push("/"); }} className="text-sm text-mute transition-colors hover:text-chalk">
-            Leave
-          </button>
-        </div>
+    <main className="game">
+      <header className="game-head">
+        <Brand />
+        <span className="text-mute">{state.code}</span>
+        <button className="ml-auto" onClick={onHelp} aria-label="How to play">Help</button>
+        <button onClick={() => { room.leave(); router.push("/"); }}>Leave</button>
       </header>
-      <p className="px-3 pt-1 text-center text-xs text-mute lg:hidden" aria-live="polite">
-        {banner}
-      </p>
-
-      {/* phone: players as chips */}
-      <div className="flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
-        {state.players.map((p, i) => (
-          <span
-            key={p.id}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs ${
-              p.id === room.describerId ? "bg-raise" : ""
-            } ${p.connected ? "" : "opacity-40"}`}
-          >
-            <span className="h-2 w-2 rounded-full border border-white/80" style={{ background: pawnColor(i) }} />
-            <span className="max-w-20 truncate">{p.name}</span>
-            <span className="tabular font-semibold">{p.score}</span>
-          </span>
-        ))}
-      </div>
-      {/* phone: hint line */}
-      <p className="truncate px-3 text-sm text-chalk/85 lg:hidden" aria-live="polite">
-        {hintLine}
-      </p>
-
-      <div className="grid flex-1 gap-4 lg:grid-cols-[200px_minmax(0,1fr)_280px] lg:pt-4">
-        <PlayersRail state={state} describerId={room.describerId} lockedIds={state.guesses.map((g) => g.playerId)} className="hidden lg:block" />
-
-        <section className="flex min-w-0 flex-col justify-center gap-2 px-2 lg:gap-3 lg:px-0">
-          <ScoreTrack players={state.players} trackLength={state.trackLength} className="px-1 pt-1" />
-          <div className="relative lg:rounded-2xl lg:border lg:border-line lg:bg-panel lg:p-3">
-            <div className="hidden items-center justify-between px-1 pb-2 text-xs text-mute lg:flex">
-              <span className="tabular">
-                lap {state.lap} · round {state.round}/2
-              </span>
-              <span className="h-4 tabular">{hoverCellLabel ?? " "}</span>
+      <div className="game-layout">
+        <section className="table">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm text-mute">Lap {state.lap} · Round {state.round} of 2</p>
+              <h1 className="mt-1 font-display text-xl tracking-tight sm:text-2xl" aria-live="polite">{title}</h1>
             </div>
-            <div className={dimmed ? "opacity-50 transition-opacity duration-200" : "transition-opacity duration-200"}>
-              <ColorBoard
-                interactive={canPick}
-                pawns={pawns}
-                pendingCell={room.pendingCell}
-                pendingPawn={pendingPawn}
-                allowedCells={allowedCells}
-                highlights={highlights}
-                onPick={room.setPendingCell}
-                onHoverCell={setHoverCell}
-                className="w-full"
-              />
-            </div>
+            <Timer key={state.deadline} deadline={state.deadline} />
           </div>
-          <div className="hidden lg:block">
-            <ActionBar room={room} state={state} iAmDescriber={iAmDescriber} lockedCount={lockedCount} guesserCount={guesserCount} />
+          <div className="clue-row" aria-live="polite">
+            <div className="min-w-0">
+              {hints.length > 0 ? hints.map((word, i) => (
+                <span key={i} className={i === hints.length - 1 ? "latest" : "earlier"}>“{word}” </span>
+              )) : <span>{iAmDescriber ? "Describe the marked color on your card." : "Watch here for the first clue."}</span>}
+              {canPick && allowedCells && first && <p className="text-sm">
+                {first.startsWith("S") ? "Stay on the gray strip" : `Stay in column ${first.slice(1)}`} · First pick {first}
+              </p>}
+              {judging && <p>{state.result?.voided ?? (state.result ? `Target ${state.result.target}` : "Revealing the card…")}</p>}
+            </div>
+            {visibleCard?.length ? <div className="mobile-card lg:hidden"><PaletteCard card={visibleCard} revealTarget compact /></div> : null}
+            {focus && <span className="preview"><i style={{ background: cellColor(focus) }} />{focus}</span>}
+          </div>
+          <ScoreTrack players={state.players} trackLength={state.trackLength} className="px-2" />
+          <ColorBoard
+            interactive={canPick}
+            pawns={pawns}
+            pendingCell={pendingPawn?.cell}
+            pendingPawn={pendingPawn}
+            allowedCells={allowedCells}
+            highlights={highlights}
+            onPick={room.setPendingCell}
+            onHoverCell={setHoverCell}
+            className="w-full"
+          />
+          <div className="turn-action">
+            {state.phase === "hint" && iAmDescriber && <HintInput send={room.sendHint} />}
+            {canPick && <PickControls room={room} allowed={allowedCells} />}
+            {state.phase === "guessing" && !canPick && (
+              <p role="status">{room.myGuess && `Locked on ${room.myGuess} · `}{locked} of {active.length} guesses in</p>
+            )}
+            {state.phase === "reveal" && <p>{state.round === 1 ? "One more clue. Keep your column." : "Scoring both rounds…"}</p>}
+            {judging && state.result && (
+              <div className="flex items-center justify-between gap-3">
+                <p>Up next · {state.players[(state.turn + 1) % state.players.length]?.name}</p>
+                {room.isHost && <button className="confirm" onClick={room.skipPause}>Continue</button>}
+              </div>
+            )}
           </div>
         </section>
 
-        <HintPanel room={room} state={state} className="hidden lg:flex" />
+        <aside className="scoreboard">
+          <h2 className="font-display text-lg">First to {state.trackLength}</h2>
+          <ul>
+            {state.players.map((player, index) => {
+              const guess = state.guesses.find(g => g.playerId === player.id);
+              const line = state.result?.lines.find(l => l.playerId === player.id);
+              const describing = player.id === room.describerId;
+              return (
+                <li key={player.id} className={player.connected ? "" : "opacity-50"}>
+                  <span className="avatar" style={{ background: pawnColor(index) }}>{player.name[0]}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {player.name}{player.id === room.meId && " (you)"}
+                    <small>{!player.connected ? "Left" : describing ? "Clue giver" :
+                      guess ? (revealed ? guess.cell : "Locked") : "Guessing"}</small>
+                  </span>
+                  {line && <strong title={line.label} className="bonus">+{line.points}</strong>}
+                  <b className="tabular">{player.score}</b>
+                </li>
+              );
+            })}
+          </ul>
+          {!!visibleCard?.length && <div className="mt-5 hidden lg:block">
+            <h2 className="mb-3 font-semibold">{judging ? "The answer" : "Your secret card"}</h2>
+            <PaletteCard card={visibleCard} revealTarget />
+          </div>}
+          {judging && state.result && !state.result.voided && (
+            <p className="mt-4 text-mute">{state.result.lines.find(line => line.playerId === room.meId)?.label ?? "No points this turn"}</p>
+          )}
+        </aside>
       </div>
-
-      {/* phone: sticky thumb-zone action bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel px-3 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] lg:hidden">
-        <PhoneActionBar room={room} state={state} iAmDescriber={iAmDescriber} lockedCount={lockedCount} guesserCount={guesserCount} nextDescriber={nextDescriber} />
-      </div>
-
       {state.phase === "game-over" && <GameOver room={room} state={state} />}
     </main>
   );
@@ -530,338 +519,83 @@ function Timer({ deadline }: { deadline: number | null }) {
   const left = Math.max(0, Math.ceil((deadline - now) / 1000));
   return (
     <span
-      className={`tabular w-12 text-right font-semibold ${left <= 10 ? "text-punch" : "text-chalk"}`}
+      className={`tabular rounded-full bg-raise px-4 py-2 text-xl font-bold ${left <= 10 ? "text-punch" : "text-chalk"}`}
       role="timer"
       aria-label={`${left} seconds left`}
     >
-      0:{String(left).padStart(2, "0")}
+      {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
     </span>
   );
 }
 
-function PlayersRail({
-  state,
-  describerId,
-  lockedIds,
-  className,
-}: {
-  state: RoomState;
-  describerId: string | null;
-  lockedIds: string[];
-  className?: string;
-}) {
-  const sorted = [...state.players].sort((a, b) => b.score - a.score);
-  const turnActive = ["turn-intro", "hint", "guessing", "reveal"].includes(state.phase);
+function HintInput({ send }: { send: (text: string) => void }) {
+  const [text, setText] = useState("");
+  const word = text.trim();
+  const multiple = /\s/.test(word);
   return (
-    <aside className={`rounded-2xl border border-line bg-panel p-3 ${className ?? ""}`}>
-      <ul className="flex flex-col">
-        {sorted.map((p) => (
-          <li
-            key={p.id}
-            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 ${p.connected ? "" : "opacity-40"} ${
-              turnActive && p.id === describerId ? "bg-raise" : ""
-            }`}
-          >
-            <span className="h-3 w-3 shrink-0 rounded-full border border-white/80" style={{ background: pawnColor(state.players.indexOf(p)) }} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">
-              {p.name}
-              {turnActive && p.id === describerId && <span className="ml-1.5 text-xs text-accent">{" describes"}</span>}
-              {turnActive && lockedIds.includes(p.id) && p.id !== describerId && (
-                <span className="ml-1.5 text-xs text-mute">{" locked"}</span>
-              )}
-            </span>
-            <span className="tabular text-sm font-semibold">{p.score}</span>
-          </li>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (word && !multiple) send(word);
+    }}>
+      <div className="flex gap-2">
+        <input value={text} onChange={event => setText(event.target.value)} maxLength={40}
+          placeholder="One word, like “peach”" aria-label="Your hint" autoComplete="off"
+          className="min-w-0 flex-1 rounded-xl bg-raise px-4" />
+        <button className="confirm" disabled={!word || multiple}>Send hint</button>
+      </div>
+      {multiple && <p className="mt-2 text-accent" role="alert">Use just one word.</p>}
+    </form>
+  );
+}
+
+function PickControls({ room, allowed }: { room: ReturnType<typeof useRoom>; allowed?: Set<string> }) {
+  const cell = room.pendingCell;
+  const row = cell?.[0] ?? "";
+  const col = Number(cell?.slice(1));
+  const options = [
+    ["Left", "←", row + (col - 1)],
+    ["Up", "↑", String.fromCharCode(row.charCodeAt(0) - 1) + col],
+    ["Down", "↓", String.fromCharCode(row.charCodeAt(0) + 1) + col],
+    ["Right", "→", row + (col + 1)],
+  ];
+  return (
+    <div className="pick-controls">
+      {cell && <div className="nudge">
+        <span className="preview" aria-live="polite"><i style={{ background: cellColor(cell) }} />{cell}</span>
+        {options.map(([label, icon, id]) => (
+          <button key={label} aria-label={`Move ${label.toLowerCase()}`}
+            disabled={!cellById.has(id) || (allowed && !allowed.has(id))}
+            onClick={() => room.setPendingCell(id)}>{icon}</button>
         ))}
-      </ul>
-    </aside>
-  );
-}
-
-function ActionBar({
-  room,
-  state,
-  iAmDescriber,
-  lockedCount,
-  guesserCount,
-}: {
-  room: ReturnType<typeof useRoom>;
-  state: RoomState;
-  iAmDescriber: boolean;
-  lockedCount: number;
-  guesserCount: number;
-}) {
-  const [text, setText] = useState("");
-  const describer = state.players.find((p) => p.id === room.describerId);
-
-  if (state.phase === "hint") {
-    if (iAmDescriber) {
-      const send = () => {
-        if (!text.trim()) return;
-        room.sendHint(text);
-        setText("");
-      };
-      return (
-        <div className="flex gap-2">
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()}
-            maxLength={40}
-            placeholder={`One word for round ${state.round} — an object, a character…`}
-            aria-label="Your hint"
-            className="min-w-0 flex-1 rounded-xl border border-line bg-ink px-4 py-3 outline-none placeholder:text-mute/60 focus:border-accent"
-          />
-          <button
-            onClick={send}
-            disabled={!text.trim()}
-            className="rounded-xl bg-accent px-6 font-semibold text-ink transition-transform duration-150 [transition-timing-function:var(--ease-out)] enabled:hover:scale-[1.02] enabled:active:scale-[0.98] disabled:bg-raise disabled:text-mute"
-          >
-            Send hint
-          </button>
-        </div>
-      );
-    }
-    return <Waiting>{describer?.name} is thinking of a word…</Waiting>;
-  }
-
-  if (state.phase === "guessing") {
-    if (iAmDescriber) {
-      return <Waiting>Waiting for guesses — {lockedCount}/{guesserCount} locked</Waiting>;
-    }
-    if (room.myGuess) {
-      return <Waiting>Locked. Waiting for the table — {lockedCount}/{guesserCount}</Waiting>;
-    }
-    return (
-      <button
-        onClick={room.lockGuess}
-        disabled={!room.pendingCell}
-        className="w-full rounded-xl bg-accent px-6 py-3.5 font-display text-lg text-ink transition-transform duration-150 [transition-timing-function:var(--ease-out)] enabled:hover:scale-[1.02] enabled:active:scale-[0.98] disabled:bg-raise disabled:text-mute"
-      >
-        {room.pendingCell ? "Lock my guess" : "Pick a cell on the board"}
+      </div>}
+      <button className="confirm flex-1" onClick={room.lockGuess} disabled={!cell}>
+        {cell ? "Lock my guess" : "Pick a cell on the board"}
       </button>
-    );
-  }
-
-  if (state.phase === "reveal") {
-    return <Waiting>Pawns are on the table — next word incoming…</Waiting>;
-  }
-  return null;
-}
-
-function Waiting({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-center rounded-xl border border-line bg-panel px-4 py-3 text-sm text-mute">
-      {children}
     </div>
-  );
-}
-
-function PhoneActionBar({
-  room,
-  state,
-  iAmDescriber,
-  lockedCount,
-  guesserCount,
-  nextDescriber,
-}: {
-  room: ReturnType<typeof useRoom>;
-  state: RoomState;
-  iAmDescriber: boolean;
-  lockedCount: number;
-  guesserCount: number;
-  nextDescriber: Player | undefined;
-}) {
-  const [text, setText] = useState("");
-  const describer = state.players.find((p) => p.id === room.describerId);
-
-  if (state.phase === "hint" && iAmDescriber) {
-    const send = () => {
-      if (!text.trim()) return;
-      room.sendHint(text);
-      setText("");
-    };
-    return (
-      <div className="flex items-center gap-2">
-        {room.card && (
-          <div className="w-14 shrink-0" aria-label="Your secret card">
-            <PaletteCard card={room.card} revealTarget compact />
-          </div>
-        )}
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()}
-          maxLength={40}
-          placeholder={`Round ${state.round} — one word…`}
-          aria-label="Your hint"
-          className="min-w-0 flex-1 rounded-xl border border-line bg-ink px-3 py-3 outline-none placeholder:text-mute/60 focus:border-accent"
-        />
-        <button
-          onClick={send}
-          disabled={!text.trim()}
-          className="shrink-0 rounded-xl bg-accent px-5 py-3 font-semibold text-ink disabled:bg-raise disabled:text-mute"
-        >
-          Send
-        </button>
-      </div>
-    );
-  }
-
-  if (state.phase === "guessing" && !iAmDescriber) {
-    if (room.myGuess) {
-      return (
-        <Waiting>
-          Locked — {lockedCount}/{guesserCount}
-        </Waiting>
-      );
-    }
-    return (
-      <button
-        onClick={room.lockGuess}
-        disabled={!room.pendingCell}
-        className="w-full rounded-xl bg-accent px-6 py-3.5 font-display text-lg text-ink transition-transform duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.98] disabled:bg-raise disabled:text-mute"
-      >
-        {room.pendingCell ? "Lock my guess" : "Pick a cell on the board"}
-      </button>
-    );
-  }
-
-  if (state.phase === "turn-summary") {
-    return (
-      <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 truncate text-sm text-mute">
-          {state.result?.voided
-            ? `Turn voided — ${state.result.voided}`
-            : state.result
-              ? "Judge the card on the board"
-              : "Waiting for the reveal…"}
-          {nextDescriber && ` · next: ${nextDescriber.name}`}
-        </p>
-        {room.isHost && (
-          <button onClick={room.skipPause} className="shrink-0 rounded-xl bg-accent px-5 py-2.5 font-semibold text-ink">
-            Continue
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const waiting =
-    state.phase === "hint"
-      ? `${describer?.name} is picking a word…`
-      : state.phase === "guessing"
-        ? `Waiting for guesses — ${lockedCount}/${guesserCount}`
-        : state.phase === "reveal"
-          ? "Pawns are on the table — next word incoming…"
-          : "";
-  if (!waiting) return null;
-  return <Waiting>{waiting}</Waiting>;
-}
-
-function HintPanel({ room, state, className }: { room: ReturnType<typeof useRoom>; state: RoomState; className?: string }) {
-  const iAmDescriber = room.describerId === room.meId;
-  const hints = state.hints.filter(Boolean) as string[];
-  const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "?";
-  const nextDescriber = state.players[(state.turn + 1) % state.players.length];
-
-  return (
-    <aside className={`flex-col gap-4 ${className ?? ""}`}>
-      <div className="rounded-2xl border border-line bg-panel p-4">
-        <h2 className="text-sm font-semibold">{iAmDescriber ? "Your card" : "The word so far"}</h2>
-        {iAmDescriber && room.card ? (
-          <>
-            <p className="mb-3 mt-1 text-xs text-mute">Describe the target cell — bottom right.</p>
-            <PaletteCard card={room.card} revealTarget />
-          </>
-        ) : hints.length > 0 ? (
-          <ul className="mt-3 space-y-2">
-            {hints.map((h, i) => (
-              <li key={i} className="flex items-baseline gap-2.5" style={{ animation: "rise-in 200ms var(--ease-out)" }}>
-                <span className="w-6 shrink-0 text-xs text-mute tabular">R{i + 1}</span>
-                <span className="font-display text-xl tracking-tight">&ldquo;{h}&rdquo;</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-mute">
-            {state.phase === "lobby" ? "The game hasn't started yet." : "No words yet — the describer is drawing their card."}
-          </p>
-        )}
-      </div>
-
-      {state.phase === "turn-summary" && (
-        <div className="rounded-2xl border border-accent/40 bg-panel p-4" style={{ animation: "rise-in 250ms var(--ease-out)" }}>
-          {state.result?.voided ? (
-            <p className="text-sm text-mute">Turn voided — {state.result.voided}.</p>
-          ) : state.result ? (
-            <>
-              <h2 className="text-sm font-semibold">The answer was {state.result.target}</h2>
-              <div className="mt-3 w-40">
-                <PaletteCard card={state.result.card} revealTarget />
-              </div>
-              <ul className="mt-4 space-y-1.5 text-sm">
-                {state.result.lines.length === 0 && <li className="text-mute">Nobody landed on the card.</li>}
-                {state.result.lines.map((l, i) => (
-                  <li key={i} className="flex justify-between gap-3">
-                    <span>
-                      {nameOf(l.playerId)} <span className="text-mute">— {l.label}</span>
-                    </span>
-                    <span className="tabular font-semibold text-accent">+{l.points}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 text-xs text-mute">
-                Next up: {nextDescriber?.name} describes — the pause auto-continues
-                {room.isHost ? ", or press Continue" : ""}.
-              </p>
-              {room.isHost && (
-                <button
-                  onClick={room.skipPause}
-                  className="mt-2 w-full rounded-xl bg-accent px-5 py-2.5 font-semibold text-ink transition-transform duration-150 [transition-timing-function:var(--ease-out)] hover:scale-[1.02] active:scale-[0.98]"
-                >
-                  Continue
-                </button>
-              )}
-            </>
-          ) : (
-            <p className="text-sm text-mute">Waiting for the describer to reveal…</p>
-          )}
-        </div>
-      )}
-
-      {state.phase === "turn-intro" && (
-        <div className="rounded-2xl border border-accent/40 bg-panel p-6 text-center" style={{ animation: "rise-in 250ms var(--ease-out)" }}>
-          <p className="font-display text-2xl tracking-tight">{nameOf(room.describerId ?? "")} describes</p>
-          <p className="mt-1 text-sm text-mute">
-            {iAmDescriber ? "Your card is drawn — study it before round 1." : "A secret 2×2 card is being drawn…"}
-          </p>
-        </div>
-      )}
-    </aside>
   );
 }
 
 function GameOver({ room, state }: { room: ReturnType<typeof useRoom>; state: RoomState }) {
   const router = useRouter();
   const ranked = [...state.players].sort((a, b) => b.score - a.score);
-  const winner = ranked[0];
+  const winners = ranked.filter(p => p.score === ranked[0].score);
+  const won = winners.some(p => p.id === room.meId);
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/85 p-4">
+    <dialog ref={el => { if (el && !el.open) el.showModal(); }} onCancel={e => e.preventDefault()} className="m-auto w-[92%] max-w-sm rounded-3xl bg-panel text-chalk backdrop:bg-black/85" aria-label="Final scores">
       <div
         className="w-full max-w-sm rounded-2xl border border-accent/40 bg-panel p-6"
         style={{ animation: "rise-in 250ms var(--ease-out)" }}
-        role="dialog"
-        aria-label="Final scores"
+
       >
         <h2 className="font-display text-2xl tracking-tight">
-          {winner && winner.score > 0 ? `${winner.name} wins!` : "Nobody scored — a wall of humble pie."}
+          {!ranked[0].score ? "Nobody scored" : winners.length > 1 ? "It’s a tie!" : won ? "You win!" : `${ranked[0].name} wins!`}
         </h2>
-        <ol className="mt-4 space-y-1.5 text-sm">
-          {ranked.map((p, i) => (
-            <li key={p.id} className="flex justify-between gap-3">
+        <p className="mt-2 text-mute">Final scores{state.result?.target && ` · Last target ${state.result.target}`}</p>
+        <ol className="mt-4 space-y-1.5">
+          {ranked.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl bg-raise p-3">
               <span>
-                <span className="tabular text-mute">{i + 1}.</span> {p.name}
+                <span className="tabular text-mute">{ranked.findIndex(other => p.score === other.score) + 1}.</span> {p.name}
               </span>
               <span className="tabular font-semibold">
                 {p.score}
@@ -881,12 +615,12 @@ function GameOver({ room, state }: { room: ReturnType<typeof useRoom>; state: Ro
           <p className="mt-4 text-sm text-mute">The host can start a rematch.</p>
         )}
         <button
-          onClick={() => router.push("/")}
+          onClick={() => { room.leave(); router.push("/"); }}
           className="mt-2 w-full rounded-xl border border-line px-5 py-2.5 text-sm font-semibold transition-colors hover:border-accent hover:text-accent"
         >
           Back home
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

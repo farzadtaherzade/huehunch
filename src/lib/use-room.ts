@@ -9,9 +9,10 @@
 // public matchmaking arrives.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { drawCard } from "./board";
+import { boardCells, cellById, drawCard } from "./board";
 import {
   applyScores,
+  allowedCellsForRound2,
   describerIdOf,
   GUESS_SECONDS,
   HINT_SECONDS,
@@ -102,7 +103,7 @@ export function useRoom(code: string): RoomApi {
   const runDescriberDuties = useCallback((next: RoomState) => {
     const meId = meRef.current?.id;
     if (!meId) return;
-    if (next.phase === "lobby" || next.phase === "game-over") {
+    if (next.phase === "lobby" || next.phase === "game-over" || describerIdOf(next) !== meId) {
       if (cardRef.current) {
         cardRef.current = null;
         setCard(null);
@@ -110,9 +111,9 @@ export function useRoom(code: string): RoomApi {
       }
       return;
     }
-    if (describerIdOf(next) !== meId) return;
-    if (next.phase === "turn-intro" && !cardRef.current) {
-      const drawn = drawCard();
+    if (!cardRef.current) {
+      const saved = sessionStorage.getItem(hostCardKey(next.code));
+      const drawn = saved ? JSON.parse(saved) : drawCard();
       cardRef.current = drawn;
       setCard(drawn);
       sessionStorage.setItem(hostCardKey(next.code), JSON.stringify(drawn));
@@ -140,8 +141,8 @@ export function useRoom(code: string): RoomApi {
       setState(next);
       notePhase(next);
       sessionStorage.setItem(hostStateKey(next.code), JSON.stringify(next));
-      runDescriberDuties(next);
       transportRef.current?.publish({ type: "roster", state: next });
+      runDescriberDuties(next);
     },
     [notePhase, runDescriberDuties],
   );
@@ -236,6 +237,8 @@ export function useRoom(code: string): RoomApi {
             if (existing) {
               if (!existing.connected) {
                 publishState({ ...s, players: s.players.map((p) => (p.id === msg.id ? { ...p, connected: true } : p)) });
+              } else {
+                send({ type: "roster", state: s });
               }
               return;
             }
@@ -276,7 +279,8 @@ export function useRoom(code: string): RoomApi {
             return;
           }
           case "hint": {
-            if (s.phase !== "hint" || msg.playerId !== describerIdOf(s)) return;
+            if (s.phase !== "hint" || msg.playerId !== describerIdOf(s) || msg.round !== s.round) return;
+            if (!/^\S{1,40}$/u.test(msg.text)) return;
             const roundGuesses = [...s.roundGuesses];
             roundGuesses[s.round - 1] = [];
             const hints = [...s.hints];
@@ -288,6 +292,9 @@ export function useRoom(code: string): RoomApi {
             if (s.phase !== "guessing") return;
             if (msg.playerId === describerIdOf(s)) return;
             if (s.guesses.some((g) => g.playerId === msg.playerId)) return;
+            if (!cellById.has(msg.cell) || !s.players.some(p => p.id === msg.playerId && p.connected)) return;
+            const first = s.roundGuesses[0]?.find(g => g.playerId === msg.playerId);
+            if (s.round === 2 && first && !allowedCellsForRound2(first.cell, boardCells.map(c => c.id)).has(msg.cell)) return;
             const guesses = [...s.guesses, { playerId: msg.playerId, cell: msg.cell }];
             const expected = s.players.filter((p) => p.connected && p.id !== describerIdOf(s)).length;
             const done = expected > 0 && guesses.length >= expected;
@@ -429,7 +436,7 @@ export function useRoom(code: string): RoomApi {
       roundGuesses: [],
       result: null,
       deadline: null,
-      players: s.players.map((p) => ({ ...p, score: 0, connected: p.connected })),
+      players: s.players.filter(p => p.connected).map(p => ({ ...p, score: 0 })),
     });
   }, [publishState]);
 
@@ -439,7 +446,7 @@ export function useRoom(code: string): RoomApi {
       const s = state;
       if (!id || !s || s.phase !== "hint" || describerIdOf(s) !== id) return;
       const trimmed = text.trim().slice(0, 40);
-      if (!trimmed) return;
+      if (!trimmed || /\s/.test(trimmed)) return;
       transportRef.current?.publish({ type: "hint", playerId: id, round: s.round, text: trimmed });
     },
     [state],

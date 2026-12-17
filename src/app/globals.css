@@ -77,67 +77,14 @@ input {
   }
 }
 
-/* Landing demo scene: one 8s loop, staggered by animation-delay; static when
-   motion is reduced (base styles are the visible end state). */
-@media (prefers-reduced-motion: no-preference) {
-  .demo-hint {
-    animation: demo-hint 8s linear infinite;
-  }
-  .demo-pawn {
-    animation: demo-pawn 8s linear infinite backwards;
-  }
-  .demo-chip {
-    animation: demo-chip 8s linear infinite backwards;
-  }
-}
-@keyframes demo-hint {
-  0%,
-  8% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  16%,
-  82% {
-    opacity: 1;
-    transform: none;
-  }
-  92%,
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes demo-pawn {
-  0%,
-  30% {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-  38%,
-  80% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  90%,
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes demo-chip {
-  0%,
-  42% {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  50%,
-  82% {
-    opacity: 1;
-    transform: none;
-  }
-  92%,
-  100% {
-    opacity: 0;
-  }
-}
+.brand { display:inline-flex; align-items:center; gap:.45em; font-size:clamp(21px,2.1vw,34px); letter-spacing:-.065em; line-height:1; }
+.brand-card { width:1.04em; aspect-ratio:1; display:grid; grid-template-columns:1fr 1fr; gap:7%; transform:rotate(-9deg); }
+.brand-card i { background:#bc88ff; border-radius:20%; }
+.brand-card i:nth-child(2) { background:var(--color-accent); }
+.brand-card i:nth-child(3) { background:#55edba; }
+.brand-card i:last-child { background:#ff78b6; }
+button:enabled { cursor:pointer; }
+button:disabled { cursor:not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   *,

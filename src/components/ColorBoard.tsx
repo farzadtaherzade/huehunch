@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { boardCells, COLS, ROWS, STRIP } from "@/lib/board";
 import { pawnColor } from "@/lib/game";
 
@@ -126,42 +126,43 @@ export function ColorBoard({
     }
   }, [pawns]);
 
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (!cursor) return;
-      let { r, c } = cursor;
-      if (e.key === "ArrowLeft") c -= 1;
-      else if (e.key === "ArrowRight") c += 1;
-      else if (e.key === "ArrowUp") r = r === -1 ? 0 : Math.max(-1, r - 1);
-      else if (e.key === "ArrowDown") r = Math.min(ROWS - 1, r + 1);
-      else return;
-      e.preventDefault();
-      if (r === -1) c = Math.max(0, Math.min(STRIP - 1, c));
-      else c = Math.max(0, Math.min(COLS - 1, c));
-      setCursor({ r, c });
-      const id = NODES.find((n) => n.r === r && n.c === c)?.id;
-      if (id) cellEls.current.get(id)?.focus();
-    },
-    [cursor],
-  );
-
   const pickable = (id: string) => !allowedCells || allowedCells.has(id);
+  const start = NODES.find(n => n.r === cursor?.r && n.c === cursor.c && pickable(n.id))
+    ?? NODES.find(n => n.id === pendingCell && pickable(n.id))
+    ?? NODES.find(n => pickable(n.id));
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (!start || !event.key.startsWith("Arrow")) return;
+    event.preventDefault();
+    let { r, c } = start;
+    if (event.key === "ArrowLeft") c--;
+    if (event.key === "ArrowRight") c++;
+    if (event.key === "ArrowUp") {
+      if (r === 0) c = Math.floor(c / 4);
+      r--;
+    }
+    if (event.key === "ArrowDown") {
+      if (r === -1) c *= 4;
+      r++;
+    }
+    const next = NODES.find(n => n.r === r && n.c === c);
+    if (next && pickable(next.id)) cellEls.current.get(next.id)?.focus();
+  }
 
   return (
     <div
-      className={`grid select-none gap-px bg-ink ${className ?? ""}`}
+      className={`game-board grid select-none gap-px bg-ink ${className ?? ""}`}
       style={{
-        gridTemplateColumns: "auto repeat(24, 1fr)",
-        gridTemplateRows: "auto auto repeat(10, 1fr)",
-        aspectRatio: "25 / 12",
+        gridTemplateColumns: "auto repeat(24, minmax(0, 1fr))",
+        gridTemplateRows: "auto repeat(11, minmax(0, 1fr))",
       }}
       onKeyDown={interactive ? onKeyDown : undefined}
-      role={interactive ? "grid" : undefined}
+      role={interactive ? "group" : undefined}
       aria-label={interactive ? "Color board" : undefined}
     >
       <span aria-hidden />
       {Array.from({ length: COLS }, (_, i) => (
-        <span key={`n${i}`} aria-hidden className="pb-0.5 text-center text-[8px] leading-none text-mute/70 tabular">
+        <span key={`n${i}`} aria-hidden className="pb-0.5 text-center text-[11px] leading-none text-mute tabular">
           {i + 1}
         </span>
       ))}
@@ -185,13 +186,13 @@ export function ColorBoard({
               <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[2px] border-2 border-white/90" />
             )}
             {(dots || showPendingPawn) && (
-              <span className="pointer-events-none absolute inset-0 z-10 flex flex-wrap items-center justify-center gap-0.5 p-0.5">
+              <span className="pointer-events-none absolute inset-0 z-10 flex flex-wrap items-center justify-center">
                 {showPendingPawn && (
                   <span
                     ref={(el) => {
                       if (el) pawnEls.current.set("__pending", el);
                     }}
-                    className="h-2.5 w-2.5 rounded-full border border-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.55)]"
+                    className="board-dot rounded-full border-2 border-white outline outline-ink"
                     style={{ background: pawnColor(pendingPawn.playerIndex) }}
                   />
                 )}
@@ -202,7 +203,7 @@ export function ColorBoard({
                       if (el) pawnEls.current.set(p.playerId, el);
                       else pawnEls.current.delete(p.playerId);
                     }}
-                    className="h-2.5 w-2.5 rounded-full border border-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.55)]"
+                    className="board-dot rounded-full border-2 border-white outline outline-ink"
                     style={{ background: pawnColor(p.playerIndex) }}
                   />
                 ))}
@@ -213,10 +214,10 @@ export function ColorBoard({
         const shared = {
           "aria-label": canPick ? `Color ${node.label}` : undefined,
           "aria-disabled": interactive && !canPick ? true : undefined,
-          onPointerEnter: interactive ? () => onHoverCell?.(node.label) : undefined,
+          onPointerEnter: canPick ? () => onHoverCell?.(node.label) : undefined,
           onPointerLeave: interactive ? () => onHoverCell?.(null) : undefined,
         };
-        const dim = interactive && !canPick ? " opacity-30" : "";
+        const dim = (interactive && !canPick) || (highlights.length && !highlight && !dots) ? " opacity-25" : "";
         const base = `relative rounded-[2px] transition-[transform,opacity] duration-150 [transition-timing-function:var(--ease-out)]${dim}`;
         if (canPick) {
           return (
@@ -225,11 +226,16 @@ export function ColorBoard({
               ref={(el) => {
                 if (el) cellEls.current.set(node.id, el);
               }}
-              tabIndex={cursor && (cursor.r !== node.r || cursor.c !== node.c) ? -1 : 0}
+              tabIndex={node === start ? 0 : -1}
               onClick={() => onPick?.(node.id)}
-              onFocus={() => setCursor({ r: node.r, c: node.c })}
+              onFocus={() => {
+                setCursor({ r: node.r, c: node.c });
+                onHoverCell?.(node.label);
+              }}
+              onBlur={() => onHoverCell?.(null)}
+              aria-pressed={selected}
               {...shared}
-              className={`${base} z-10 hover:scale-[1.12] focus-visible:z-10`}
+              className={`${base} hover:z-30 hover:scale-[1.16] focus-visible:z-30`}
               style={{ ...gridPos(node), background: node.color }}
             >
               {inner}
@@ -256,7 +262,7 @@ export function ColorBoard({
         <span
           key={`L${r}`}
           aria-hidden
-          className="self-center pr-0.5 text-[8px] leading-none text-mute/70"
+          className="self-center pr-0.5 text-[11px] leading-none text-mute"
           style={{ gridRow: r + 3, gridColumn: 1 }}
         >
           {"ABCDEFGHIJ"[r]}

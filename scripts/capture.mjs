@@ -7,7 +7,7 @@ import puppeteer from "puppeteer-core";
 import { mkdirSync } from "node:fs";
 
 const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const BASE = "http://localhost:3000";
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const OUT = ".impeccable/review";
 mkdirSync(OUT, { recursive: true });
 
@@ -54,7 +54,7 @@ const dismissCoach = async (page) => {
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
 const browser = await puppeteer.launch({
-  executablePath: EDGE,
+  executablePath: process.env.BROWSER_PATH ?? EDGE,
   headless: "new",
   protocolTimeout: 45000,
   args: ["--no-first-run", "--window-size=1440,900"],
@@ -86,8 +86,9 @@ try {
   const host = watch(await browser.newPage(), "host");
   await host.setViewport({ width: 1440, height: 900 });
   await host.goto(BASE, { waitUntil: "networkidle0" });
-  await host.type("#name", "Maya");
   await clickButton(host, "Create a room");
+  await host.type("#name", "Maya");
+  await clickButton(host, "Create room");
   await waitFor(host, "Share invite link");
   await dismissCoach(host);
   const code = new URL(host.url()).pathname.split("/")[2].toUpperCase();
@@ -143,7 +144,7 @@ try {
 
     for (let r = 1; r <= 2; r++) {
       await waitFor(dp, "give them a word", 40000);
-      await dp.type("input[aria-label='Your hint']", r === 1 ? "something" : "more words");
+      await dp.type("input[aria-label='Your hint']", r === 1 ? "pool" : "lagoon");
       await clickButton(dp, "Send hint");
       await sleep(600);
       if (turn === 0 && r === 1) await shot(joiners[0], "guessing");
