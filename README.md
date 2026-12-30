@@ -1,5 +1,7 @@
 # HueHunch
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 **Say a word. Find the color.** A free online party game for 3–6 players: one player describes a secret color with a single object word — *"pool"*, *"Shrek"*, *"moss"* — and everyone else hunts the exact cell on a wall of 246 colors.
 
 No accounts, no download. Create a room, share the 4-character code, argue about green.
@@ -84,3 +86,11 @@ PRODUCT.md               product truth   ·   DESIGN.md design system
 - Voice chat lives wherever you already have it (call, huddle) — hints are typed, table-talk is yours.
 
 Inspired by the board game *Hues and Cues*; HueHunch is an independent web implementation.
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep changes focused and describe what you changed and how you verified it.
+
+## License
+
+Released under the [MIT License](./LICENSE) © 2026 Farzad Taherzade.
